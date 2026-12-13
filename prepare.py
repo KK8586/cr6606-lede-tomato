@@ -29,6 +29,55 @@ def disable_gui(text):
                   r'# CONFIG_PACKAGE_\1 is not set', text, flags=re.M)
 
 
+def gui_recipe(path, text):
+    return (path.parent.name.startswith('luci')
+            or path.parent.name == 'default-settings'
+            or bool(re.search(r'^\s*include\s+[^\n]*luci\.mk', text, re.M))
+            or bool(re.search(r'^\s*define\s+Package/(?:luci[\w-]*|default-settings)(?:\s|/|$)', text, re.M)))
+
+
+def exclude_gui_recipes(dest):
+    # Only operate inside the fresh checkout created by this invocation.
+    # Resolve feed symlinks to avoid renaming the same recipe twice.
+    recipes = set()
+    for base in (dest / 'package', dest / 'feeds'):
+        for path in base.rglob('Makefile'):
+            resolved = path.resolve()
+            if not resolved.is_relative_to(dest):
+                raise RuntimeError(f'Recipe outside checkout: {path}')
+            if resolved.is_file():
+                recipes.add(resolved)
+    disabled = []
+    for path in sorted(recipes):
+        if gui_recipe(path, path.read_text(encoding='utf-8', errors='replace')):
+            backup = path.with_name('Makefile.no-luci')
+            if backup.exists():
+                raise RuntimeError(f'Refusing to overwrite {backup}')
+            path.rename(backup)
+            disabled.append(str(path.relative_to(dest)))
+    (dest / 'excluded-gui-recipes.json').write_text(json.dumps(disabled, indent=2) + '\n')
+    print(f'Excluded {len(disabled)} GUI recipes before Kconfig generation', flush=True)
+    # feeds install has already generated metadata. Preserve it for diagnosis,
+    # and force regeneration without the excluded GUI recipes.
+    cache = dest / 'tmp'
+    quarantine = dest / 'tmp.before-no-luci'
+    if cache.exists():
+        if quarantine.exists():
+            raise RuntimeError(f'Refusing to overwrite {quarantine}')
+        cache.rename(quarantine)
+
+
+def checked_defconfig(dest):
+    log = dest / 'defconfig-check.log'
+    with log.open('w', encoding='utf-8') as output:
+        result = subprocess.run(['make', 'defconfig'], cwd=dest,
+                                stdout=output, stderr=subprocess.STDOUT)
+    text = log.read_text(encoding='utf-8', errors='replace')
+    print(text, flush=True)
+    if result.returncode or re.search(r'(?im)(recursive dependency detected|(?:^|:)\s*error:)', text):
+        raise SystemExit('Kconfig generation failed; inspect defconfig-check.log. No image built.')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('checkout', type=Path, help='New, non-existing path on a Linux filesystem')
@@ -61,10 +110,11 @@ def main():
                 subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=feed, stdout=output, check=True)
             feed_lock[feed.name] = revision_file.read_text().strip()
     (dest / 'resolved-feeds.json').write_text(json.dumps(feed_lock, indent=2) + '\n')
+    exclude_gui_recipes(dest)
     config = dest / '.config'
     config.write_text((ROOT / 'cr6606-no-luci.seed').read_text())
     for _ in range(4):
-        run('make', 'defconfig', cwd=dest)
+        checked_defconfig(dest)
         text = config.read_text()
         if not selected_gui(text):
             break
