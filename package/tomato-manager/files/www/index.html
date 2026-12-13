@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>Tomato 风格管理 · CR6606 实验版</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header class="topbar"><div class="brand">Tomato <span>风格管理</span></div><span class="badge">CR6606 · 实验第一阶段</span></header>
+  <div class="stage-note">独立重写的 OpenWrt 管理界面 · 当前仅提供系统总览与主机名设置，尚需真机验证。</div>
+  <main id="login-view" class="login-view">
+    <section class="panel login-panel" aria-labelledby="login-title">
+      <h1 id="login-title">登录路由器</h1>
+      <p>使用系统 root 密码。会话只保存在当前页面内存，刷新或关闭页面后需要重新登录。</p>
+      <div class="notice">首次使用请先通过 SSH 执行 <code>passwd</code> 设置 root 密码，然后执行 <code>/etc/init.d/tomato-manager restart</code>。未设置密码时管理服务不会启动。</div>
+      <form id="login-form">
+        <label for="username">用户名</label><input id="username" value="root" readonly autocomplete="username">
+        <label for="password">密码</label><input id="password" type="password" required autocomplete="current-password" maxlength="1024">
+        <button type="submit" id="login-button">登录</button>
+      </form>
+      <p id="login-message" role="status" aria-live="polite"></p>
+    </section>
+  </main>
+  <div id="dashboard" class="workspace" hidden>
+    <nav class="sidebar" aria-label="主导航">
+      <div class="nav-title">管理菜单</div>
+      <button id="nav-overview" class="nav-item selected" aria-current="page">系统总览</button>
+      <button id="nav-hostname" class="nav-item">系统主机名</button>
+      <div class="session-note">5 分钟无操作自动退出<br>状态按需手动刷新</div>
+      <button id="logout-button" class="logout">退出登录</button>
+    </nav>
+    <main class="content">
+      <p id="global-message" role="status" aria-live="polite"></p>
+      <section id="overview-page" aria-labelledby="overview-title">
+        <div class="page-heading"><h1 id="overview-title">系统总览</h1><button id="refresh-button">刷新状态</button></div>
+        <p class="muted">显示设备返回的实际状态；不进行后台定时轮询。</p>
+        <section class="panel"><h2>路由器与系统</h2><table><tbody id="system-rows"></tbody></table></section>
+        <section class="panel"><h2>WAN 状态</h2><p id="wan-message"></p><table><tbody id="wan-rows"></tbody></table></section>
+      </section>
+      <section id="hostname-page" aria-labelledby="hostname-title" hidden>
+        <h1 id="hostname-title">系统主机名</h1>
+        <section class="panel"><h2>持久配置与运行状态</h2><table><tbody id="hostname-rows"></tbody></table>
+          <form id="hostname-form"><label for="hostname">新主机名</label><input id="hostname" required minlength="1" maxlength="63" pattern="[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?" autocomplete="off" spellcheck="false" aria-describedby="hostname-help"><p id="hostname-help" class="muted">1–63 个 ASCII 字母、数字或中间连字符；首尾须为字母或数字。保存会持久化并更新运行中的主机名。</p><button type="submit" id="save-button">保存主机名</button><button type="button" id="hostname-refresh">重新读取</button></form>
+          <p id="save-message" role="status" aria-live="polite"></p>
+        </section>
+      </section>
+    </main>
+  </div>
+  <footer>独立界面原型 · OpenWrt / LEDE 后端 · 非 FreshTomato 官方固件</footer>
+</body>
+</html>

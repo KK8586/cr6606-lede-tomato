@@ -1,0 +1,21 @@
+#!/bin/sh
+# For clean experimental images only: reject ambiguous retained RPC logins.
+/etc/init.d/uhttpd disable
+/etc/init.d/uhttpd stop
+/etc/init.d/tomato-manager disable
+count="$(uci -q show rpcd | awk -F= '$2 == "login" {n++} END {print n+0}')"
+[ "$count" = 1 ] || exit 1
+[ "$(uci -q get rpcd.@login[0].username)" = root ] || exit 1
+[ "$(uci -q get rpcd.@login[0].password)" = '$p$root' ] || exit 1
+uci -q batch <<'UCI'
+delete rpcd.@login[0].read
+delete rpcd.@login[0].write
+add_list rpcd.@login[0].read='tomato-manager'
+add_list rpcd.@login[0].write='tomato-manager'
+commit rpcd
+UCI
+[ $? = 0 ] || exit 1
+[ "$(uci -q get rpcd.@login[0].read)" = tomato-manager ] || exit 1
+[ "$(uci -q get rpcd.@login[0].write)" = tomato-manager ] || exit 1
+/etc/init.d/tomato-manager enable || exit 1
+exit 0

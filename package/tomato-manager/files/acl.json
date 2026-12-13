@@ -1,0 +1,16 @@
+{
+  "tomato-manager": {
+    "description": "System overview and strictly limited hostname operation",
+    "read": {
+      "ubus": {
+        "system": ["board", "info"],
+        "network.interface.wan": ["status"],
+        "tomato.manager": ["get_hostname"],
+        "session": ["access", "destroy"]
+      }
+    },
+    "write": {
+      "ubus": { "tomato.manager": ["set_hostname"] }
+    }
+  }
+}

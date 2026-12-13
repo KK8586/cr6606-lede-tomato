@@ -1,0 +1,6 @@
+#!/bin/sh
+[ "$INTERFACE" = lan ] || exit 0
+case "$ACTION" in
+	ifup|ifupdate) /etc/init.d/tomato-manager restart ;;
+	ifdown) /etc/init.d/tomato-manager stop ;;
+esac

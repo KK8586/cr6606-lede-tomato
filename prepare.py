@@ -81,6 +81,7 @@ def checked_defconfig(dest):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('checkout', type=Path, help='New, non-existing path on a Linux filesystem')
+    parser.add_argument('--with-manager', action='store_true', help='Include experimental independent manager')
     args = parser.parse_args()
     if __import__('platform').system() != 'Linux':
         parser.error('LEDE requires a Linux build host. Windows/NTFS is not supported.')
@@ -110,9 +111,18 @@ def main():
                 subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=feed, stdout=output, check=True)
             feed_lock[feed.name] = revision_file.read_text().strip()
     (dest / 'resolved-feeds.json').write_text(json.dumps(feed_lock, indent=2) + '\n')
+    if args.with_manager:
+        shutil.copytree(ROOT / 'package/tomato-manager', dest / 'package/tomato-manager')
+        # Remove even inactive stock references to the old GUI from clean images.
+        http_config = dest / 'package/network/services/uhttpd/files/uhttpd.config'
+        lines = http_config.read_text().splitlines()
+        http_config.write_text('\n'.join(line for line in lines if 'luci' not in line.lower()) + '\n')
     exclude_gui_recipes(dest)
     config = dest / '.config'
-    config.write_text((ROOT / 'cr6606-no-luci.seed').read_text())
+    seed = (ROOT / 'cr6606-no-luci.seed').read_text()
+    if args.with_manager:
+        seed += '\nCONFIG_PACKAGE_tomato-manager=y\n'
+    config.write_text(seed)
     for _ in range(4):
         checked_defconfig(dest)
         text = config.read_text()
@@ -124,8 +134,11 @@ def main():
     required = 'CONFIG_TARGET_ramips_mt7621_DEVICE_xiaomi_mi-router-cr6606=y'
     if required not in config.read_text().splitlines():
         raise SystemExit('CR6606 target not selected or unsupported at this revision.')
+    if args.with_manager and 'CONFIG_PACKAGE_tomato-manager=y' not in config.read_text().splitlines():
+        raise SystemExit('Experimental manager was not selected. No image built.')
     shutil.copy2(ROOT / 'sources.lock.json', dest / 'port-sources.lock.json')
-    print(f'Prepared: {dest}\nFeeds resolved in resolved-feeds.json. This is an SSH-only baseline, not a GUI port.')
+    mode = 'experimental manager stage 1' if args.with_manager else 'SSH-only baseline'
+    print(f'Prepared: {dest}\nFeeds resolved in resolved-feeds.json. Mode: {mode}; no device test performed.')
     print('Next: make download -j8 && make -j$(nproc) V=s')
     print('Then verify every CR6606 .manifest with verify-no-luci.py before device testing.')
 

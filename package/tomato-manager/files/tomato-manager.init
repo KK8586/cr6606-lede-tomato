@@ -1,0 +1,38 @@
+#!/bin/sh /etc/rc.common
+# Independent experimental manager. No anonymous RPC and no WAN listener.
+START=95
+USE_PROCD=1
+
+start_service() {
+	local root_hash lan_ip login_count
+	[ ! -e /etc/uci-defaults/90-tomato-manager ] || return 1
+	login_count="$(uci -q show rpcd | awk -F= '$2 == "login" {n++} END {print n+0}')"
+	[ "$login_count" = 1 ] || return 1
+	[ "$(uci -q get rpcd.@login[0].username)" = root ] || return 1
+	[ "$(uci -q get rpcd.@login[0].password)" = '$p$root' ] || return 1
+	[ "$(uci -q get rpcd.@login[0].read)" = tomato-manager ] || return 1
+	[ "$(uci -q get rpcd.@login[0].write)" = tomato-manager ] || return 1
+	root_hash="$(awk -F: '$1 == "root" {print $2}' /etc/shadow)"
+	case "$root_hash" in
+		''|'!'*|'*'*) logger -t tomato-manager 'Set a root password using passwd, then restart tomato-manager'; return 1 ;;
+	esac
+	. /lib/functions/network.sh
+	network_get_ipaddr lan_ip lan || return 1
+	# Validate literal IPv4; never interpret a network value as server options.
+	echo "$lan_ip" | awk -F. 'NF != 4 {exit 1} {for(i=1;i<=4;i++) if($i !~ /^[0-9]+$/ || $i>255) exit 1; if($1==0 || $1==127 || $1>=224) exit 1}' || return 1
+	mkdir -p /etc/tomato-manager
+	chmod 700 /etc/tomato-manager
+	if [ ! -s /etc/tomato-manager/server.key ] || [ ! -s /etc/tomato-manager/server.crt ]; then
+		(umask 077; /usr/sbin/px5g selfsigned -der -days 730 -newkey rsa:2048 -keyout /etc/tomato-manager/server.key -out /etc/tomato-manager/server.crt -subj /CN=CR6606-Manager) || return 1
+	fi
+	procd_open_instance
+	procd_set_param command /usr/sbin/uhttpd -f -s "$lan_ip:443" -h /www/tomato-manager -C /etc/tomato-manager/server.crt -K /etc/tomato-manager/server.key -u /ubus -U /var/run/ubus/ubus.sock -c /dev/null -x /disabled-cgi -D -S -R -n 3 -N 32 -t 15 -T 15
+	procd_set_param respawn
+	procd_set_param stderr 1
+	procd_set_param file /etc/shadow
+	procd_close_instance
+}
+
+service_triggers() {
+	procd_add_reload_trigger network rpcd
+}
