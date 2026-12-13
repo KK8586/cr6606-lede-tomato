@@ -1,0 +1,12 @@
+{
+  "lede": {
+    "repo": "https://github.com/coolsnowwolf/lede.git",
+    "commit": "4c99a1b508c75ce41237f5826bc4a7f43b583b07",
+    "commit_date": "2026-12-11T02:08:18Z"
+  },
+  "freshtomato": {
+    "repo": "https://github.com/FreshTomato-Project/freshtomato-arm.git",
+    "commit": "21bc3ba9976fc75a2be4e3f57d0cff1866a560df",
+    "role": "Reference only; GUI port is not implemented; file-level license review required"
+  }
+}

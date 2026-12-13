@@ -1,0 +1,15 @@
+CONFIG_TARGET_ramips=y
+CONFIG_TARGET_ramips_mt7621=y
+CONFIG_TARGET_ramips_mt7621_DEVICE_xiaomi_mi-router-cr6606=y
+CONFIG_TARGET_ROOTFS_INITRAMFS=y
+CONFIG_TARGET_ROOTFS_SQUASHFS=y
+CONFIG_PACKAGE_dropbear=y
+CONFIG_PACKAGE_ubus=y
+CONFIG_PACKAGE_uci=y
+CONFIG_PACKAGE_iw=y
+CONFIG_PACKAGE_iwinfo=y
+# This baseline has SSH only. FreshTomato GUI has not been ported.
+# CONFIG_PACKAGE_luci is not set
+# CONFIG_PACKAGE_luci-base is not set
+# CONFIG_PACKAGE_luci-ssl is not set
+# CONFIG_PACKAGE_default-settings is not set
