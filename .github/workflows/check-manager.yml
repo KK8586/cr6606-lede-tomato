@@ -1,0 +1,40 @@
+name: Manager host checks
+on:
+  push:
+    paths:
+      - 'package/tomato-manager/**'
+      - 'tests/**'
+      - '.github/workflows/check-manager.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Guard and frontend tests
+        run: |
+          python3 -m unittest -v test_checks
+          python3 -m unittest discover -s tests -p 'test_*.py' -v
+          node --test tests/frontend.test.mjs
+          gcc -std=c11 -Wall -Wextra -Werror tests/test_hostname.c -o /tmp/test_hostname
+          /tmp/test_hostname
+          sh -n package/tomato-manager/files/tomato-manager.init
+          sh -n package/tomato-manager/files/90-tomato-manager
+          sh -n package/tomato-manager/files/iface.hotplug
+      - name: Browser interaction checks with mock router RPC
+        run: |
+          npm install --no-save --package-lock=false playwright@1.66.0
+          npx playwright install --with-deps chromium
+          node tests/browser.test.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: manager-browser-evidence
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7

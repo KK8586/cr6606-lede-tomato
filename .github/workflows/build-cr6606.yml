@@ -2,6 +2,11 @@ name: CR6606 LEDE without LuCI
 
 on:
   workflow_dispatch:
+    inputs:
+      with_manager:
+        description: 'Include experimental independent manager (stage 1)'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -34,9 +39,13 @@ jobs:
 
       - name: Prepare pinned LEDE and inspect configuration
         shell: bash
+        env:
+          WITH_MANAGER: ${{ inputs.with_manager }}
         run: |
           set -euo pipefail
-          python3 prepare.py "$BUILD_DIR" 2>&1 | tee prepare.log
+          opts=()
+          if [[ "$WITH_MANAGER" == true ]]; then opts+=(--with-manager); fi
+          python3 prepare.py "$BUILD_DIR" "${opts[@]}" 2>&1 | tee prepare.log
           python3 verify-no-luci.py "$BUILD_DIR/.config"
           git -C "$BUILD_DIR" diff > lede-local.patch
           cp "$BUILD_DIR/.config" resolved.config
@@ -57,6 +66,8 @@ jobs:
 
       - name: Verify image manifests and stage artifacts
         shell: bash
+        env:
+          WITH_MANAGER: ${{ inputs.with_manager }}
         run: |
           set -euo pipefail
           shopt -s nullglob
@@ -70,14 +81,25 @@ jobs:
           mkdir -p artifacts
           images=("$BUILD_DIR"/bin/targets/ramips/mt7621/*cr6606*)
           cp -- "${images[@]}" artifacts/
-          cp resolved.config resolved-feeds.json sources.lock.json lede-local.patch manifest-check.log artifacts/
-          printf '%s\n' 'EXPERIMENTAL SSH-ONLY BASELINE. FreshTomato GUI is not implemented. No device boot/flash test has been performed. Package manifests checked; root filesystem and retained overlay require separate audit.' > artifacts/STATUS.txt
+          opts=()
+          if [[ "$WITH_MANAGER" == true ]]; then opts+=(--manager); fi
+          roots=("$BUILD_DIR"/build_dir/target-*/root-ramips)
+          if (( ${#roots[@]} != 1 )); then echo 'Expected one target root directory' >&2; exit 1; fi
+          python3 verify-rootfs.py "${roots[0]}" "${opts[@]}" | tee rootfs-check.log
+          cp resolved.config resolved-feeds.json sources.lock.json lede-local.patch manifest-check.log rootfs-check.log artifacts/
+          if [[ "$WITH_MANAGER" == true ]]; then
+            grep -q '^tomato-manager - ' "${manifests[0]}"
+            printf '%s\n' 'EXPERIMENTAL MANAGER STAGE 1. Independently rewritten UI. Set root password with SSH passwd, then restart tomato-manager. No device boot/flash or live authentication test performed. Read MANAGER.zh-CN.md.' > artifacts/STATUS.txt
+            cp MANAGER.zh-CN.md artifacts/
+          else
+            printf '%s\n' 'EXPERIMENTAL SSH-ONLY BASELINE. FreshTomato GUI is not implemented. No device boot/flash test performed. Retained overlay needs separate audit.' > artifacts/STATUS.txt
+          fi
           (cd artifacts && sha256sum -- * > SHA256SUMS)
 
       - name: Upload checked experimental baseline
         uses: actions/upload-artifact@v4
         with:
-          name: cr6606-ssh-only-${{ github.run_number }}
+          name: cr6606-${{ inputs.with_manager && 'manager-stage1' || 'ssh-only' }}-${{ github.run_number }}
           path: artifacts/
           if-no-files-found: error
           retention-days: 14
